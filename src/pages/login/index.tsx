@@ -55,7 +55,7 @@ const LoginPage: FC = () => {
           <View className="flex justify-center mb-4">
             <Image 
               src="https://coze-coding-project.tos.coze.site/coze_storage_7622185992857911305/image/generate_image_651312ae-6d1c-4100-a568-fc6ccc33d03b.jpeg"
-              className="w-24 h-24 rounded-full"
+              className="w-24 h-24 rounded-full shadow-lg"
               mode="aspectFill"
             />
           </View>
