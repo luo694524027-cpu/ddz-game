@@ -1,8 +1,8 @@
 {
   "miniprogramRoot": "./dist",
-  "projectname": "coze-mini-program",
-  "description": "test",
-  "appid": "touristappid",
+  "projectname": "趣味斗地主",
+  "description": "趣味斗地主 - 欢乐对战，趣味无穷",
+  "appid": "wx41bb89ff2ebbd708",
   "setting": {
     "urlCheck": true,
     "es6": false,
