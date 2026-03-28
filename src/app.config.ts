@@ -9,7 +9,7 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#1B7F37',
-    navigationBarTitleText: '欢乐斗地主',
+    navigationBarTitleText: '趣味斗地主',
     navigationBarTextStyle: 'white'
   },
   tabBar: {

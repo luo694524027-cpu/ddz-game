@@ -1,4 +1,4 @@
-import { View, Text } from '@tarojs/components'
+import { View, Text, Image } from '@tarojs/components'
 import Taro, { useLoad } from '@tarojs/taro'
 import type { FC } from 'react'
 import { Button } from '@/components/ui/button'
@@ -52,14 +52,20 @@ const LoginPage: FC = () => {
     <View className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-b from-green-600 to-green-700">
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl text-green-600">欢乐斗地主</CardTitle>
-          <CardDescription>多人在线斗地主游戏</CardDescription>
+          <View className="flex justify-center mb-4">
+            <Image 
+              src="https://coze-coding-project.tos.coze.site/coze_storage_7622185992857911305/image/generate_image_651312ae-6d1c-4100-a568-fc6ccc33d03b.jpeg"
+              className="w-24 h-24 rounded-full"
+              mode="aspectFill"
+            />
+          </View>
+          <CardTitle className="text-2xl text-green-600">趣味斗地主</CardTitle>
+          <CardDescription>欢乐对战，趣味无穷</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <View className="text-center mb-6">
-            <Text className="block text-4xl mb-2">🃏</Text>
             <Text className="block text-sm text-gray-500">
-              登录后即可开始游戏
+              微信一键登录，即刻开始游戏
             </Text>
           </View>
           
