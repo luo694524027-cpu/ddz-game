@@ -1,6 +1,7 @@
 import { View, Text, Image } from '@tarojs/components'
 import Taro, { useLoad } from '@tarojs/taro'
 import type { FC } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -9,42 +10,68 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Network } from '@/network'
 
 const LoginPage: FC = () => {
+  const [loading, setLoading] = useState(false)
+
   useLoad(() => {
     console.log('Login page loaded.')
   })
 
   const handleWeChatLogin = async () => {
+    setLoading(true)
     try {
-      // 获取微信登录凭证
-      const { code } = await Taro.login()
-      console.log('微信登录code:', code)
+      let code = ''
       
-      // TODO: 调用后端登录接口
-      // const result = await Network.request({
-      //   url: '/api/auth/login',
-      //   method: 'POST',
-      //   data: { code }
-      // })
+      // 判断平台：小程序用 Taro.login，H5 用模拟 code
+      if (Taro.getEnv() === Taro.ENV_TYPE.WEAPP) {
+        const res = await Taro.login()
+        code = res.code
+      } else {
+        // H5 开发环境使用模拟 code
+        code = `h5_dev_${Date.now()}`
+        console.log('H5 开发环境，使用模拟 code:', code)
+      }
       
-      // 模拟登录成功
-      Taro.setStorageSync('token', 'mock_token')
-      Taro.setStorageSync('userInfo', {
-        id: 1,
-        nickname: '测试用户',
-        avatar: '',
-        beans: 1000
+      console.log('登录 code:', code)
+      
+      // 调用后端登录接口
+      const res = await Network.request({
+        url: '/api/auth/login',
+        method: 'POST',
+        data: { code }
       })
       
-      // 跳转到大厅
-      Taro.switchTab({ url: '/pages/lobby/index' })
+      console.log('登录响应:', res.data)
+      
+      if (res.data?.code === 200 && res.data?.data) {
+        const { token, userInfo } = res.data.data
+        
+        // 保存登录信息
+        Taro.setStorageSync('token', token)
+        Taro.setStorageSync('userInfo', userInfo)
+        
+        Taro.showToast({
+          title: '登录成功',
+          icon: 'success'
+        })
+        
+        // 跳转到大厅
+        setTimeout(() => {
+          Taro.switchTab({ url: '/pages/lobby/index' })
+        }, 500)
+      } else {
+        throw new Error(res.data?.message || '登录失败')
+      }
     } catch (error) {
       console.error('登录失败:', error)
       Taro.showToast({
-        title: '登录失败',
+        title: error.message || '登录失败',
         icon: 'error'
       })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -72,9 +99,10 @@ const LoginPage: FC = () => {
           <Button
             className="w-full bg-green-600 hover:bg-green-700"
             size="lg"
+            disabled={loading}
             onClick={handleWeChatLogin}
           >
-            <Text className="text-white">微信一键登录</Text>
+            <Text className="text-white">{loading ? '登录中...' : '微信一键登录'}</Text>
           </Button>
           
           <View className="text-center text-xs text-gray-400 mt-4">

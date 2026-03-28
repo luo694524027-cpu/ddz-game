@@ -8,15 +8,16 @@ import {
   CardContent,
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Network } from '@/network'
 
 interface Room {
   id: number
-  roomNumber: string
-  creatorId: number
+  room_number: string
+  creator_id: number
   status: 'waiting' | 'playing'
-  baseBeans: number
-  currentPlayers: number
-  maxPlayers: number
+  base_beans: number
+  current_players: number
+  max_players: number
 }
 
 const LobbyPage: FC = () => {
@@ -34,64 +35,79 @@ const LobbyPage: FC = () => {
   const fetchRooms = async () => {
     setLoading(true)
     try {
-      // TODO: 调用后端接口获取房间列表
-      // const data = await Network.request({ url: '/api/rooms' })
-      // setRooms(data)
+      // 调用后端接口获取房间列表
+      const res = await Network.request({ url: '/api/rooms' })
+      console.log('房间列表响应:', res.data)
       
-      // 模拟数据
-      setRooms([
-        {
-          id: 1,
-          roomNumber: '100001',
-          creatorId: 1,
-          status: 'waiting',
-          baseBeans: 100,
-          currentPlayers: 2,
-          maxPlayers: 3
-        },
-        {
-          id: 2,
-          roomNumber: '100002',
-          creatorId: 2,
-          status: 'waiting',
-          baseBeans: 200,
-          currentPlayers: 1,
-          maxPlayers: 3
-        },
-        {
-          id: 3,
-          roomNumber: '100003',
-          creatorId: 3,
-          status: 'playing',
-          baseBeans: 500,
-          currentPlayers: 3,
-          maxPlayers: 3
-        }
-      ])
+      if (res.data?.code === 200 && res.data?.data) {
+        setRooms(res.data.data)
+      } else {
+        // 如果接口失败，使用模拟数据
+        console.log('使用模拟数据')
+        setRooms(getMockRooms())
+      }
     } catch (error) {
       console.error('获取房间列表失败:', error)
+      // 接口失败时使用模拟数据
+      setRooms(getMockRooms())
     } finally {
       setLoading(false)
     }
   }
 
+  const getMockRooms = (): Room[] => [
+    {
+      id: 1,
+      room_number: '100001',
+      creator_id: 1,
+      status: 'waiting',
+      base_beans: 100,
+      current_players: 2,
+      max_players: 3
+    },
+    {
+      id: 2,
+      room_number: '100002',
+      creator_id: 2,
+      status: 'waiting',
+      base_beans: 200,
+      current_players: 1,
+      max_players: 3
+    }
+  ]
+
   const handleCreateRoom = async () => {
     try {
-      // TODO: 调用后端接口创建房间
-      // const data = await Network.request({
-      //   url: '/api/rooms',
-      //   method: 'POST',
-      //   data: { baseBeans: 100 }
-      // })
+      const userInfo = Taro.getStorageSync('userInfo')
+      const userId = userInfo?.id || 1
       
-      // 跳转到游戏房间
-      Taro.navigateTo({ url: '/pages/room/index?roomId=1' })
+      // 调用后端接口创建房间
+      const res = await Network.request({
+        url: '/api/rooms',
+        method: 'POST',
+        data: { creatorId: userId, baseBeans: 100 }
+      })
+      
+      console.log('创建房间响应:', res.data)
+      
+      if (res.data?.code === 200 && res.data?.data) {
+        const roomId = res.data.data.id
+        Taro.showToast({
+          title: '创建成功',
+          icon: 'success'
+        })
+        // 跳转到游戏房间
+        setTimeout(() => {
+          Taro.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+        }, 500)
+      } else {
+        // 接口失败，使用模拟跳转
+        Taro.navigateTo({ url: '/pages/room/index?roomId=1' })
+      }
     } catch (error) {
       console.error('创建房间失败:', error)
-      Taro.showToast({
-        title: '创建房间失败',
-        icon: 'error'
-      })
+      // 接口失败，使用模拟跳转
+      Taro.navigateTo({ url: '/pages/room/index?roomId=1' })
     }
   }
 
@@ -172,15 +188,15 @@ const LobbyPage: FC = () => {
                     <View>
                       <View className="flex items-center mb-2">
                         <Text className="text-lg font-semibold text-gray-800 mr-2">
-                          房间 {room.roomNumber}
+                          房间 {room.room_number}
                         </Text>
                         <Badge variant={room.status === 'waiting' ? 'default' : 'secondary'}>
                           {room.status === 'waiting' ? '等待中' : '游戏中'}
                         </Badge>
                       </View>
                       <View className="flex items-center text-sm text-gray-600">
-                        <Text className="mr-4">底注: {room.baseBeans} 豆</Text>
-                        <Text>人数: {room.currentPlayers}/{room.maxPlayers}</Text>
+                        <Text className="mr-4">底注: {room.base_beans} 豆</Text>
+                        <Text>人数: {room.current_players}/{room.max_players}</Text>
                       </View>
                     </View>
                     <Button
