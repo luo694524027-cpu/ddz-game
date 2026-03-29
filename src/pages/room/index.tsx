@@ -66,7 +66,7 @@ const RoomPage: FC = () => {
   const [loading, setLoading] = useState(false)
   const [callingPhase, setCallingPhase] = useState(false)
   const [countdown, setCountdown] = useState(30) // 倒计时秒数
-  const [isLandscape, setIsLandscape] = useState(false) // 横屏状态
+  const [isLandscape, setIsLandscape] = useState(true) // 横屏状态（默认横屏）
 
   useLoad(() => {
     console.log('Room page loaded, roomId:', roomId, 'roomType:', roomType)
