@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Network } from '@/network'
 
 type GameMode = 'beans' | 'points'
+type RoomType = 'single' | 'multi'
 
 interface Room {
   id: number
@@ -22,6 +23,7 @@ interface Room {
   current_players: number
   max_players: number
   game_mode: GameMode
+  room_type: RoomType
 }
 
 interface UserInfo {
@@ -78,7 +80,8 @@ const LobbyPage: FC = () => {
       base_points: 0,
       current_players: 2,
       max_players: 3,
-      game_mode: 'beans'
+      game_mode: 'beans',
+      room_type: 'multi'
     },
     {
       id: 2,
@@ -89,11 +92,12 @@ const LobbyPage: FC = () => {
       base_points: 200,
       current_players: 1,
       max_players: 3,
-      game_mode: 'points'
+      game_mode: 'points',
+      room_type: 'single'
     }
   ]
 
-  const handleCreateRoom = async (mode: GameMode) => {
+  const handleCreateRoom = async (mode: GameMode, type: RoomType) => {
     try {
       const userInfo = Taro.getStorageSync('userInfo')
       const userId = userInfo?.id || 1
@@ -105,7 +109,8 @@ const LobbyPage: FC = () => {
         data: { 
           creatorId: userId, 
           baseStake: stake,
-          gameMode: mode 
+          gameMode: mode,
+          roomType: type
         }
       })
       
@@ -118,7 +123,7 @@ const LobbyPage: FC = () => {
           icon: 'success'
         })
         setTimeout(() => {
-          Taro.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+          Taro.navigateTo({ url: `/pages/room/index?roomId=${roomId}&roomType=${type}` })
         }, 500)
       } else {
         throw new Error(res.data?.message || '创建失败')
@@ -154,7 +159,7 @@ const LobbyPage: FC = () => {
     }
     // 积分模式不需要检查余额
     
-    Taro.navigateTo({ url: `/pages/room/index?roomId=${room.id}` })
+    Taro.navigateTo({ url: `/pages/room/index?roomId=${room.id}&roomType=${room.room_type}` })
   }
 
   const getUserInfo = (): UserInfo => {
@@ -193,10 +198,64 @@ const LobbyPage: FC = () => {
         </View>
       </View>
 
+      {/* 单人对战入口 */}
+      <View className="bg-white p-4 mb-2">
+        <View className="flex items-center mb-3">
+          <Text className="text-xl mr-2">🤖</Text>
+          <Text className="text-lg font-semibold text-gray-800">单人对战</Text>
+        </View>
+        <Text className="block text-sm text-gray-500 mb-3">
+          与AI机器人对战，随时随地开始游戏
+        </Text>
+        <View className="flex gap-3">
+          <Button
+            className="flex-1 bg-amber-500 hover:bg-amber-600"
+            size="lg"
+            onClick={() => handleCreateRoom('beans', 'single')}
+          >
+            <Text className="text-white">💰 欢乐豆模式</Text>
+          </Button>
+          <Button
+            className="flex-1 bg-blue-500 hover:bg-blue-600"
+            size="lg"
+            onClick={() => handleCreateRoom('points', 'single')}
+          >
+            <Text className="text-white">⭐ 积分模式</Text>
+          </Button>
+        </View>
+      </View>
+
+      {/* 多人对战入口 */}
+      <View className="bg-white p-4 mb-2">
+        <View className="flex items-center mb-3">
+          <Text className="text-xl mr-2">👥</Text>
+          <Text className="text-lg font-semibold text-gray-800">多人对战</Text>
+        </View>
+        <Text className="block text-sm text-gray-500 mb-3">
+          创建房间邀请好友一起玩
+        </Text>
+        <View className="flex gap-3">
+          <Button
+            className="flex-1 bg-green-500 hover:bg-green-600"
+            size="lg"
+            onClick={() => handleCreateRoom('beans', 'multi')}
+          >
+            <Text className="text-white">💰 欢乐豆模式</Text>
+          </Button>
+          <Button
+            className="flex-1 bg-purple-500 hover:bg-purple-600"
+            size="lg"
+            onClick={() => handleCreateRoom('points', 'multi')}
+          >
+            <Text className="text-white">⭐ 积分模式</Text>
+          </Button>
+        </View>
+      </View>
+
       {/* 游戏模式选择 */}
       <View className="bg-white p-4 mb-2">
         <View className="flex items-center justify-between mb-2">
-          <Text className="text-gray-600">游戏模式</Text>
+          <Text className="text-gray-600">房间列表</Text>
           <View 
             className="flex items-center bg-gray-100 rounded-full p-1"
             onClick={() => setShowModeSelector(!showModeSelector)}
@@ -228,30 +287,10 @@ const LobbyPage: FC = () => {
             </Text>
           )}
         </View>
-
-        {/* 快速开始按钮 */}
-        <Button
-          className={`w-full ${gameMode === 'beans' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-500 hover:bg-blue-600'}`}
-          size="lg"
-          onClick={() => handleCreateRoom(gameMode)}
-        >
-          <Text className="text-white text-lg">
-            {gameMode === 'beans' ? '🎮 欢乐豆模式' : '⭐ 积分模式'} - 快速开始
-          </Text>
-        </Button>
       </View>
 
       {/* 房间列表 */}
       <View className="p-4">
-        <View className="flex items-center justify-between mb-4">
-          <Text className="text-xl font-semibold text-gray-800">
-            {gameMode === 'beans' ? '欢乐豆房间' : '积分房间'}
-          </Text>
-          <Button size="sm" variant="ghost" onClick={() => fetchRooms(gameMode)}>
-            刷新
-          </Button>
-        </View>
-
         {loading ? (
           <View className="text-center py-8">
             <Text className="text-gray-400">加载中...</Text>
@@ -271,8 +310,8 @@ const LobbyPage: FC = () => {
                         <Text className="text-lg font-semibold text-gray-800 mr-2">
                           房间 {room.room_number}
                         </Text>
-                        <Badge variant={room.game_mode === 'beans' ? 'default' : 'secondary'}>
-                          {room.game_mode === 'beans' ? '欢乐豆' : '积分'}
+                        <Badge variant={room.room_type === 'single' ? 'default' : 'secondary'}>
+                          {room.room_type === 'single' ? '单人' : '多人'}
                         </Badge>
                         <Badge 
                           className="ml-2"

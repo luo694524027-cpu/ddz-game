@@ -37,6 +37,7 @@ export const rooms = pgTable(
 		baseBeans: integer("base_beans").notNull().default(100),
 		maxPlayers: integer("max_players").notNull().default(3),
 		currentPlayers: integer("current_players").notNull().default(0),
+		roomType: varchar("room_type", { length: 20 }).notNull().default("single"), // single / multi
 		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp("updated_at", { withTimezone: true }),
 	},

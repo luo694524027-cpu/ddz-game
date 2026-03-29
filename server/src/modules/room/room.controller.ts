@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Body, Param, Query, HttpException, HttpStatus } from '@nestjs/common';
-import { RoomService, GameMode } from './room.service';
+import { RoomService, GameMode, RoomType } from './room.service';
 
 @Controller('rooms')
 export class RoomController {
@@ -24,12 +24,13 @@ export class RoomController {
   }
 
   @Post()
-  async createRoom(@Body() body: { creatorId: number; baseStake?: number; gameMode?: GameMode }) {
+  async createRoom(@Body() body: { creatorId: number; baseStake?: number; gameMode?: GameMode; roomType?: RoomType }) {
     try {
       const room = await this.roomService.createRoom(
         body.creatorId, 
         body.baseStake || 100,
-        body.gameMode || 'beans'
+        body.gameMode || 'beans',
+        body.roomType || 'single'
       );
       return {
         code: 200,

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../../storage/database/supabase-client';
 
 export type GameMode = 'beans' | 'points';
+export type RoomType = 'single' | 'multi'; // 单人对战 / 多人对战
 
 @Injectable()
 export class RoomService {
@@ -26,7 +27,7 @@ export class RoomService {
     return data;
   }
 
-  async createRoom(creatorId: number, baseStake: number, gameMode: GameMode = 'beans') {
+  async createRoom(creatorId: number, baseStake: number, gameMode: GameMode = 'beans', roomType: RoomType = 'single') {
     const client = getSupabaseClient();
     
     // 欢乐豆模式需要检查余额
@@ -59,6 +60,7 @@ export class RoomService {
         base_beans: gameMode === 'beans' ? baseStake : 0,
         base_points: gameMode === 'points' ? baseStake : 0, // 这里的baseStake表示每赢一局获得的积分
         game_mode: gameMode,
+        room_type: roomType, // 房间类型
         max_players: 3,
         current_players: 1
       })
