@@ -1,11 +1,72 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { getSupabaseClient } from '../../storage/database/supabase-client';
 
 export type GameMode = 'beans' | 'points';
 export type RoomType = 'single' | 'multi'; // 单人对战 / 多人对战
 
 @Injectable()
-export class RoomService {
+export class RoomService implements OnModuleInit {
+  onModuleInit() {
+    // 启动定时清理任务（每分钟执行一次）
+    setInterval(() => {
+      this.cleanExpiredRooms();
+    }, 60 * 1000);
+    
+    // 启动时也执行一次清理
+    this.cleanExpiredRooms();
+  }
+
+  // 清理过期房间（超过10分钟未开始）
+  async cleanExpiredRooms() {
+    console.log('[定时任务] 检查过期房间...');
+    const client = getSupabaseClient();
+    
+    // 计算10分钟前的时间
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    
+    try {
+      // 查找过期房间：状态为waiting且创建时间超过10分钟
+      const { data: expiredRooms, error: findError } = await client
+        .from('rooms')
+        .select('id, room_number')
+        .eq('status', 'waiting')
+        .lt('created_at', tenMinutesAgo);
+
+      if (findError) {
+        console.error('查找过期房间失败:', findError);
+        return;
+      }
+
+      if (!expiredRooms || expiredRooms.length === 0) {
+        return;
+      }
+
+      console.log(`发现 ${expiredRooms.length} 个过期房间，正在清理...`);
+
+      // 删除过期房间的玩家记录
+      for (const room of expiredRooms) {
+        await client
+          .from('room_players')
+          .delete()
+          .eq('room_id', room.id);
+      }
+
+      // 删除过期房间
+      const roomIds = expiredRooms.map(r => r.id);
+      const { error: deleteError } = await client
+        .from('rooms')
+        .delete()
+        .in('id', roomIds);
+
+      if (deleteError) {
+        console.error('删除过期房间失败:', deleteError);
+      } else {
+        console.log(`已清理 ${expiredRooms.length} 个过期房间:`, expiredRooms.map(r => r.room_number).join(', '));
+      }
+    } catch (error) {
+      console.error('清理过期房间异常:', error);
+    }
+  }
   async getRooms(gameMode?: GameMode) {
     const client = getSupabaseClient();
     
