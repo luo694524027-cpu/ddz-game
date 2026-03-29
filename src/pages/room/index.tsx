@@ -81,29 +81,40 @@ const RoomPage: FC = () => {
   useEffect(() => {
     if (!gameState || gameState.status !== 'playing') return
     
+    // 初始化倒计时
+    if (gameState.turnStartTime && gameState.turnTimeout) {
+      const elapsed = Math.floor((Date.now() - gameState.turnStartTime) / 1000)
+      const remaining = Math.max(0, gameState.turnTimeout - elapsed)
+      setCountdown(remaining)
+    }
+    
     const timer = setInterval(() => {
       if (gameState.turnStartTime && gameState.turnTimeout) {
         const elapsed = Math.floor((Date.now() - gameState.turnStartTime) / 1000)
         const remaining = Math.max(0, gameState.turnTimeout - elapsed)
         setCountdown(remaining)
-        
-        // 倒计时结束，自动过牌
-        if (remaining === 0 && isMyTurn()) {
-          handleAutoPlay()
-        }
       }
     }, 1000)
     
     return () => clearInterval(timer)
-  }, [gameState?.turnStartTime, gameState?.currentPlayerIndex])
+  }, [gameState?.turnStartTime, gameState?.turnTimeout])
 
-  // 自动出牌/过牌
-  const handleAutoPlay = async () => {
-    if (!gameState || !isMyTurn()) return
-    
-    Taro.showToast({ title: '操作超时，自动过牌', icon: 'none' })
-    await handlePass()
-  }
+  // 自动过牌逻辑（独立effect）- 暂时禁用
+  // useEffect(() => {
+  //   if (!gameState || gameState.status !== 'playing' || countdown > 0) return
+  //   if (!isMyTurn()) return
+  //   
+  //   // 倒计时结束，自动过牌
+  //   handleAutoPlay()
+  // }, [countdown, gameState?.currentPlayerIndex])
+
+  // 自动出牌/过牌 - 暂时禁用
+  // const handleAutoPlay = async () => {
+  //   if (!gameState || !isMyTurn()) return
+  //   
+  //   Taro.showToast({ title: '操作超时，自动过牌', icon: 'none' })
+  //   await handlePass()
+  // }
 
   // 开始游戏
   const startGame = async () => {
