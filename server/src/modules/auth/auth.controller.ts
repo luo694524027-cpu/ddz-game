@@ -42,7 +42,7 @@ export class AuthController {
             nickname: `玩家${Date.now().toString().slice(-6)}`,
             avatar: '',
             beans: 1000,
-            points: 1000, // 初始积分
+            points: 0, // 积分模式：初始积分为0，赢了才加分
             level: 1,
             experience: 0
           })

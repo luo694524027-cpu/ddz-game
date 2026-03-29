@@ -29,21 +29,23 @@ export class RoomService {
   async createRoom(creatorId: number, baseStake: number, gameMode: GameMode = 'beans') {
     const client = getSupabaseClient();
     
-    // 检查用户是否有足够的积分/欢乐豆
-    const { data: user, error: userError } = await client
-      .from('users')
-      .select('beans, points')
-      .eq('id', creatorId)
-      .single();
+    // 欢乐豆模式需要检查余额
+    if (gameMode === 'beans') {
+      const { data: user, error: userError } = await client
+        .from('users')
+        .select('beans')
+        .eq('id', creatorId)
+        .single();
 
-    if (userError || !user) {
-      throw new Error('用户不存在');
-    }
+      if (userError || !user) {
+        throw new Error('用户不存在');
+      }
 
-    const currentBalance = gameMode === 'beans' ? user.beans : user.points;
-    if (currentBalance < baseStake) {
-      throw new Error(`${gameMode === 'beans' ? '欢乐豆' : '积分'}不足`);
+      if (user.beans < baseStake) {
+        throw new Error('欢乐豆不足');
+      }
     }
+    // 积分模式不需要检查余额，每局从0开始
     
     // 生成房间号
     const roomNumber = Math.floor(100000 + Math.random() * 900000).toString();
@@ -55,7 +57,7 @@ export class RoomService {
         creator_id: creatorId,
         status: 'waiting',
         base_beans: gameMode === 'beans' ? baseStake : 0,
-        base_points: gameMode === 'points' ? baseStake : 0,
+        base_points: gameMode === 'points' ? baseStake : 0, // 这里的baseStake表示每赢一局获得的积分
         game_mode: gameMode,
         max_players: 3,
         current_players: 1
@@ -102,19 +104,19 @@ export class RoomService {
       throw new Error('房间已满');
     }
 
-    // 检查用户是否有足够的积分/欢乐豆
-    const { data: user } = await client
-      .from('users')
-      .select('beans, points')
-      .eq('id', userId)
-      .single();
+    // 欢乐豆模式需要检查余额
+    if (room.game_mode === 'beans') {
+      const { data: user } = await client
+        .from('users')
+        .select('beans')
+        .eq('id', userId)
+        .single();
 
-    const requiredAmount = room.game_mode === 'beans' ? room.base_beans : room.base_points;
-    const currentBalance = room.game_mode === 'beans' ? user?.beans : user?.points;
-
-    if (currentBalance < requiredAmount) {
-      throw new Error(`${room.game_mode === 'beans' ? '欢乐豆' : '积分'}不足，无法加入`);
+      if (user && user.beans < room.base_beans) {
+        throw new Error('欢乐豆不足，无法加入');
+      }
     }
+    // 积分模式不需要检查余额，每局从0开始
 
     // 检查用户是否已在房间中
     const { data: existingPlayer } = await client
@@ -198,84 +200,131 @@ export class RoomService {
       throw new Error('房间不存在');
     }
 
-    // 获取房间内所有玩家
-    const { data: players } = await client
-      .from('room_players')
-      .select('user_id')
-      .eq('room_id', roomId);
+    if (room.game_mode === 'points') {
+      // 积分模式：赢家获得积分，输家不扣分
+      const winPoints = room.base_points || 10; // 每赢一局获得的积分
+      
+      // 获取赢家当前积分
+      const { data: winner } = await client
+        .from('users')
+        .select('points')
+        .eq('id', winnerId)
+        .single();
 
-    if (!players || players.length === 0) {
-      throw new Error('房间内没有玩家');
-    }
+      if (!winner) {
+        throw new Error('赢家不存在');
+      }
 
-    const stakeAmount = room.game_mode === 'beans' ? room.base_beans : room.base_points;
-    const totalPot = stakeAmount * players.length;
-    const loserCount = players.length - 1;
-    const winnerWin = totalPot - stakeAmount; // 赢家净赢得的金额
+      const newPoints = (winner.points || 0) + winPoints;
+      
+      // 更新赢家积分
+      await client
+        .from('users')
+        .update({ points: newPoints })
+        .eq('id', winnerId);
 
-    // 更新赢家余额
-    const balanceField = room.game_mode === 'beans' ? 'beans' : 'points';
-    const { data: winner } = await client
-      .from('users')
-      .select(balanceField)
-      .eq('id', winnerId)
-      .single();
+      // 记录积分变动
+      await client
+        .from('point_records')
+        .insert({
+          user_id: winnerId,
+          room_id: roomId,
+          change_amount: winPoints,
+          balance_after: newPoints,
+          reason: `游戏获胜 - 房间${room.room_number}`
+        });
 
-    if (!winner) {
-      throw new Error('赢家不存在');
-    }
+      // 更新房间状态为已完成
+      await client
+        .from('rooms')
+        .update({ status: 'finished' })
+        .eq('id', roomId);
 
-    const newWinnerBalance = winner[balanceField] + winnerWin;
-    
-    await client
-      .from('users')
-      .update({ [balanceField]: newWinnerBalance })
-      .eq('id', winnerId);
+      return {
+        winnerId,
+        winAmount: winPoints,
+        gameMode: room.game_mode,
+        message: `恭喜！获得 ${winPoints} 积分`
+      };
+    } else {
+      // 欢乐豆模式：赢家赢得所有底注
+      const { data: players } = await client
+        .from('room_players')
+        .select('user_id')
+        .eq('room_id', roomId);
 
-    // 记录积分变动
-    await client
-      .from('point_records')
-      .insert({
-        user_id: winnerId,
-        room_id: roomId,
-        change_amount: winnerWin,
-        balance_after: newWinnerBalance,
-        reason: `游戏获胜 - 房间${room.room_number}`
-      });
+      if (!players || players.length === 0) {
+        throw new Error('房间内没有玩家');
+      }
 
-    // 更新输家余额（扣除的金额已经在加入房间时处理，这里只记录）
-    for (const player of players) {
-      if (player.user_id !== winnerId) {
-        const { data: loser } = await client
-          .from('users')
-          .select(balanceField)
-          .eq('id', player.user_id)
-          .single();
+      const stakeAmount = room.base_beans;
+      const totalPot = stakeAmount * players.length;
+      const winnerWin = totalPot - stakeAmount; // 赢家净赢得的金额
 
-        if (loser) {
-          await client
-            .from('point_records')
-            .insert({
-              user_id: player.user_id,
-              room_id: roomId,
-              change_amount: -stakeAmount,
-              balance_after: loser[balanceField],
-              reason: `游戏失败 - 房间${room.room_number}`
-            });
+      // 更新赢家余额
+      const { data: winner } = await client
+        .from('users')
+        .select('beans')
+        .eq('id', winnerId)
+        .single();
+
+      if (!winner) {
+        throw new Error('赢家不存在');
+      }
+
+      const newWinnerBalance = winner.beans + winnerWin;
+      
+      await client
+        .from('users')
+        .update({ beans: newWinnerBalance })
+        .eq('id', winnerId);
+
+      // 记录积分变动
+      await client
+        .from('point_records')
+        .insert({
+          user_id: winnerId,
+          room_id: roomId,
+          change_amount: winnerWin,
+          balance_after: newWinnerBalance,
+          reason: `游戏获胜 - 房间${room.room_number}`
+        });
+
+      // 更新输家余额
+      for (const player of players) {
+        if (player.user_id !== winnerId) {
+          const { data: loser } = await client
+            .from('users')
+            .select('beans')
+            .eq('id', player.user_id)
+            .single();
+
+          if (loser) {
+            await client
+              .from('point_records')
+              .insert({
+                user_id: player.user_id,
+                room_id: roomId,
+                change_amount: -stakeAmount,
+                balance_after: loser.beans,
+                reason: `游戏失败 - 房间${room.room_number}`
+              });
+          }
         }
       }
+
+      // 更新房间状态为已完成
+      await client
+        .from('rooms')
+        .update({ status: 'finished' })
+        .eq('id', roomId);
+
+      return {
+        winnerId,
+        winAmount: winnerWin,
+        gameMode: room.game_mode,
+        message: `恭喜！获得 ${winnerWin} 欢乐豆`
+      };
     }
-
-    // 更新房间状态为已完成
-    await client
-      .from('rooms')
-      .update({ status: 'finished' })
-      .eq('id', roomId);
-
-    return {
-      winnerId,
-      winAmount: winnerWin,
-      gameMode: room.game_mode
-    };
   }
 }

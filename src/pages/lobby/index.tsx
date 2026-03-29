@@ -141,17 +141,18 @@ const LobbyPage: FC = () => {
       return
     }
 
-    const userInfo = getUserInfo()
-    const requiredAmount = room.game_mode === 'beans' ? room.base_beans : room.base_points
-    const userBalance = room.game_mode === 'beans' ? userInfo.beans : userInfo.points
-
-    if (userBalance < requiredAmount) {
-      Taro.showToast({
-        title: `${room.game_mode === 'beans' ? '欢乐豆' : '积分'}不足`,
-        icon: 'none'
-      })
-      return
+    // 欢乐豆模式需要检查余额
+    if (room.game_mode === 'beans') {
+      const userInfo = getUserInfo()
+      if (userInfo.beans < room.base_beans) {
+        Taro.showToast({
+          title: '欢乐豆不足',
+          icon: 'none'
+        })
+        return
+      }
     }
+    // 积分模式不需要检查余额
     
     Taro.navigateTo({ url: `/pages/room/index?roomId=${room.id}` })
   }
@@ -184,7 +185,7 @@ const LobbyPage: FC = () => {
                 <Text className="text-amber-500 mr-1">💰</Text>
                 <Text className="text-sm text-amber-600 mr-3">{userInfo.beans || 0} 豆</Text>
                 <Text className="text-blue-500 mr-1">⭐</Text>
-                <Text className="text-sm text-blue-600">{userInfo.points || 0} 积分</Text>
+                <Text className="text-sm text-blue-600">{userInfo.points || 0} 分</Text>
               </View>
             </View>
           </View>
@@ -194,7 +195,7 @@ const LobbyPage: FC = () => {
 
       {/* 游戏模式选择 */}
       <View className="bg-white p-4 mb-2">
-        <View className="flex items-center justify-between mb-3">
+        <View className="flex items-center justify-between mb-2">
           <Text className="text-gray-600">游戏模式</Text>
           <View 
             className="flex items-center bg-gray-100 rounded-full p-1"
@@ -213,6 +214,19 @@ const LobbyPage: FC = () => {
               <Text className={gameMode === 'points' ? 'text-white' : 'text-gray-600'}>积分</Text>
             </View>
           </View>
+        </View>
+        
+        {/* 模式说明 */}
+        <View className="bg-gray-50 rounded-lg p-2 mb-3">
+          {gameMode === 'beans' ? (
+            <Text className="text-xs text-gray-500">
+              💰 欢乐豆模式：使用欢乐豆下注，赢家赢得所有底注
+            </Text>
+          ) : (
+            <Text className="text-xs text-gray-500">
+              ⭐ 积分模式：每局从0开始，赢家获得积分奖励，输家不扣分
+            </Text>
+          )}
         </View>
 
         {/* 快速开始按钮 */}
@@ -269,7 +283,9 @@ const LobbyPage: FC = () => {
                       </View>
                       <View className="flex items-center text-sm text-gray-600">
                         <Text className="mr-4">
-                          底注: {room.game_mode === 'beans' ? room.base_beans + ' 豆' : room.base_points + ' 积分'}
+                          {room.game_mode === 'beans' 
+                            ? `底注: ${room.base_beans} 豆` 
+                            : `奖励: ${room.base_points} 分`}
                         </Text>
                         <Text>人数: {room.current_players}/{room.max_players}</Text>
                       </View>
