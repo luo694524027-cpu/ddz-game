@@ -1,4 +1,4 @@
-import { View, Text, ScrollView } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import Taro, { useLoad, useRouter, useDidShow } from '@tarojs/taro'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -37,6 +37,24 @@ type GameState = {
   winner: number | null
 }
 
+// 花色符号
+const SUIT_SYMBOLS: Record<string, string> = {
+  spade: '♠',
+  heart: '♥',
+  club: '♣',
+  diamond: '♦',
+  joker: '🃏'
+}
+
+// 花色颜色
+const SUIT_COLORS: Record<string, string> = {
+  spade: '#1a1a1a',
+  heart: '#e53935',
+  club: '#1a1a1a',
+  diamond: '#e53935',
+  joker: '#1a1a1a'
+}
+
 const RoomPage: FC = () => {
   const router = useRouter()
   const { roomId, roomType } = router.params
@@ -51,7 +69,6 @@ const RoomPage: FC = () => {
   })
 
   useDidShow(() => {
-    // 单人模式自动开始游戏
     if (roomType === 'single') {
       startGame()
     }
@@ -74,7 +91,6 @@ const RoomPage: FC = () => {
       
       console.log('开始游戏响应:', res.data)
       
-      // 游戏API直接返回游戏状态对象
       if (res.data?.roomId) {
         setGameState(res.data)
         setCallingPhase(res.data.status === 'calling')
@@ -124,10 +140,8 @@ const RoomPage: FC = () => {
       
       console.log('叫地主响应:', res.data)
       
-      // 游戏API直接返回游戏状态
       if (res.data?.roomId) {
         setGameState(res.data)
-        
         if (call) {
           setCallingPhase(false)
           if (isMyTurn()) {
@@ -162,7 +176,6 @@ const RoomPage: FC = () => {
       
       console.log('AI叫地主响应:', res.data)
       
-      // 处理AI叫地主返回
       if (res.data?.gameState) {
         setGameState(res.data.gameState)
         setCallingPhase(false)
@@ -213,11 +226,9 @@ const RoomPage: FC = () => {
       
       console.log('出牌响应:', res.data)
       
-      // 处理返回格式：{success: true, gameState: {...}} 或 {winner: ..., gameState: {...}}
       if (res.data?.gameState) {
         setGameState(res.data.gameState)
         setSelectedCards([])
-        
         if (res.data.winner) {
           handleGameEnd(res.data.winner)
         } else {
@@ -282,7 +293,6 @@ const RoomPage: FC = () => {
       
       if (res.data?.gameState) {
         setGameState(res.data.gameState)
-        
         if (res.data.winner) {
           handleGameEnd(res.data.winner)
         } else if (res.data.action === 'play') {
@@ -330,53 +340,236 @@ const RoomPage: FC = () => {
     })
   }
 
-  // 获取卡牌颜色
-  const getCardColor = (card: Card): string => {
-    if (card.suit === 'joker') {
-      return card.value === 17 ? 'text-red-500' : 'text-gray-800'
-    }
-    return ['heart', 'diamond'].includes(card.suit) ? 'text-red-500' : 'text-gray-800'
+  // 渲染单张扑克牌（QQ斗地主风格）
+  const renderCard = (card: Card, index: number, isSelected: boolean = false, onClick?: () => void) => {
+    const isJoker = card.suit === 'joker'
+    const isBigJoker = card.value === 17
+    const suitSymbol = SUIT_SYMBOLS[card.suit] || ''
+    const suitColor = SUIT_COLORS[card.suit] || '#1a1a1a'
+    
+    // 计算牌的位移（重叠效果）
+    const offsetLeft = index * 28
+    
+    return (
+      <View 
+        key={`${card.suit}-${card.rank}-${index}`}
+        style={{
+          position: 'absolute',
+          left: `${offsetLeft}px`,
+          transition: 'transform 0.15s ease',
+          transform: isSelected ? 'translateY(-20px)' : 'translateY(0)'
+        }}
+        onClick={onClick}
+      >
+        <View 
+          style={{
+            width: '44px',
+            height: '64px',
+            backgroundColor: '#fff',
+            borderRadius: '6px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            border: isSelected ? '2px solid #fbbf24' : '1px solid #e5e5e5',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '4px 2px',
+            boxSizing: 'border-box'
+          }}
+        >
+          {/* 左上角点数和花色 */}
+          <View style={{ alignSelf: 'flex-start', display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
+            <Text style={{ fontSize: '14px', fontWeight: 'bold', color: suitColor }}>
+              {card.rank}
+            </Text>
+            {!isJoker && (
+              <Text style={{ fontSize: '12px', color: suitColor, marginTop: '-2px' }}>
+                {suitSymbol}
+              </Text>
+            )}
+          </View>
+          
+          {/* 中央大花色或王 */}
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {isJoker ? (
+              <Text style={{ fontSize: '12px', fontWeight: 'bold', color: isBigJoker ? '#e53935' : '#1a1a1a' }}>
+                {isBigJoker ? '大王' : '小王'}
+              </Text>
+            ) : (
+              <Text style={{ fontSize: '22px', color: suitColor }}>
+                {suitSymbol}
+              </Text>
+            )}
+          </View>
+          
+          {/* 右下角点数和花色（倒置） */}
+          <View style={{ alignSelf: 'flex-end', display: 'flex', flexDirection: 'column', alignItems: 'center', transform: 'rotate(180deg)', lineHeight: 1 }}>
+            <Text style={{ fontSize: '14px', fontWeight: 'bold', color: suitColor }}>
+              {card.rank}
+            </Text>
+            {!isJoker && (
+              <Text style={{ fontSize: '12px', color: suitColor, marginTop: '-2px' }}>
+                {suitSymbol}
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    )
   }
 
-  // 获取卡牌背景
-  const getCardBg = (card: Card): string => {
-    if (card.suit === 'joker') {
-      return card.value === 17 ? 'bg-gradient-to-br from-red-100 to-red-200' : 'bg-gradient-to-br from-gray-100 to-gray-200'
-    }
-    return 'bg-white'
+  // 渲染出的牌（横向展开）
+  const renderPlayedCards = (cards: Card[]) => {
+    return (
+      <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'center', gap: '4px' }}>
+        {cards.map((card, index) => (
+          <View key={`played-${card.suit}-${card.rank}-${index}`}>
+            <View 
+              style={{
+                width: '36px',
+                height: '52px',
+                backgroundColor: '#fff',
+                borderRadius: '4px',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.1)',
+                border: '1px solid #e5e5e5',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ 
+                fontSize: '12px', 
+                fontWeight: 'bold', 
+                color: SUIT_COLORS[card.suit] 
+              }}
+              >
+                {card.rank}
+              </Text>
+              {card.suit !== 'joker' && (
+                <Text style={{ fontSize: '14px', color: SUIT_COLORS[card.suit] }}>
+                  {SUIT_SYMBOLS[card.suit]}
+                </Text>
+              )}
+              {card.suit === 'joker' && (
+                <Text style={{ fontSize: '10px', color: card.value === 17 ? '#e53935' : '#1a1a1a' }}>
+                  {card.value === 17 ? '大王' : '小王'}
+                </Text>
+              )}
+            </View>
+          </View>
+        ))}
+      </View>
+    )
   }
 
-  // 渲染卡牌
-  const renderCard = (card: Card, isSelected: boolean = false, onClick?: () => void) => (
-    <View 
-      key={`${card.suit}-${card.rank}`}
-      className={`w-10 h-14 rounded-lg shadow-md flex flex-col items-center justify-center m-1 ${getCardBg(card)} ${isSelected ? 'ring-2 ring-blue-500 -translate-y-2' : ''}`}
-      onClick={onClick}
-    >
-      <Text className={`text-xs font-bold ${getCardColor(card)}`}>
-        {card.display}
-      </Text>
-    </View>
-  )
+  // 渲染底牌
+  const renderBottomCards = () => {
+    if (!gameState || gameState.bottomCards.length === 0) return null
+    
+    return (
+      <View style={{ display: 'flex', justifyContent: 'center', gap: '8px', padding: '8px 0' }}>
+        <Text style={{ color: '#fbbf24', fontSize: '12px', marginRight: '8px' }}>底牌:</Text>
+        {gameState.bottomCards.map((card, index) => (
+          <View key={`bottom-${card.suit}-${card.rank}-${index}`}>
+            <View 
+              style={{
+                width: '32px',
+                height: '46px',
+                backgroundColor: '#fff',
+                borderRadius: '4px',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.1)',
+                border: '1px solid #e5e5e5',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: '10px', fontWeight: 'bold', color: SUIT_COLORS[card.suit] }}>
+                {card.rank}
+              </Text>
+              {card.suit !== 'joker' && (
+                <Text style={{ fontSize: '12px', color: SUIT_COLORS[card.suit] }}>
+                  {SUIT_SYMBOLS[card.suit]}
+                </Text>
+              )}
+            </View>
+          </View>
+        ))}
+      </View>
+    )
+  }
 
   // 渲染玩家区域
-  const renderPlayerArea = (player: Player, _position: 'top' | 'left' | 'right' | 'bottom') => {
+  const renderPlayerArea = (player: Player) => {
     const isCurrentPlayer = gameState && gameState.players[gameState.currentPlayerIndex]?.id === player.id
     
     return (
-      <View className={`flex flex-col items-center ${isCurrentPlayer ? 'opacity-100' : 'opacity-75'}`}>
-        <View className={`w-14 h-14 rounded-full ${player.isLandlord ? 'bg-amber-100 border-2 border-amber-400' : 'bg-gray-100'} flex items-center justify-center mb-1`}>
-          <Text className="text-2xl">{player.isAI ? '🤖' : '👤'}</Text>
+      <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <View style={{
+          width: '56px',
+          height: '56px',
+          borderRadius: '50%',
+          backgroundColor: player.isLandlord ? '#fef3c7' : '#f3f4f6',
+          border: player.isLandlord ? '2px solid #f59e0b' : '1px solid #e5e5e5',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          position: 'relative'
+        }}
+        >
+          <Text style={{ fontSize: '24px' }}>{player.isAI ? '🤖' : '👤'}</Text>
           {player.isLandlord && (
-            <View className="absolute -top-1 -right-1 bg-amber-500 rounded-full px-1">
-              <Text className="text-xs text-white">地主</Text>
+            <View style={{
+              position: 'absolute',
+              top: '-4px',
+              right: '-4px',
+              backgroundColor: '#f59e0b',
+              borderRadius: '10px',
+              padding: '1px 4px'
+            }}
+            >
+              <Text style={{ fontSize: '10px', color: '#fff' }}>地主</Text>
             </View>
           )}
         </View>
-        <Text className="text-white text-xs mb-1">{player.nickname}</Text>
+        <Text style={{ color: '#fff', fontSize: '12px', marginTop: '4px' }}>{player.nickname}</Text>
         <Badge variant={isCurrentPlayer ? 'default' : 'secondary'}>
           {player.cardCount} 张
         </Badge>
+      </View>
+    )
+  }
+
+  // 渲染手牌区域（QQ斗地主风格，重叠排列）
+  const renderHandCards = () => {
+    const cards = myPlayer?.cards || []
+    if (cards.length === 0) return null
+    
+    // 计算容器宽度：最后一张牌的位置 + 牌宽
+    const containerWidth = (cards.length - 1) * 28 + 44
+    
+    return (
+      <View style={{ 
+        display: 'flex', 
+        justifyContent: 'center',
+        padding: '8px 0'
+      }}
+      >
+        <View style={{ 
+          position: 'relative', 
+          width: `${containerWidth}px`,
+          height: '84px'
+        }}
+        >
+          {cards.map((card, index) => {
+            const isSelected = selectedCards.some(c => 
+              c.suit === card.suit && c.rank === card.rank && c.value === card.value
+            )
+            return renderCard(card, index, isSelected, () => toggleCardSelection(card))
+          })}
+        </View>
       </View>
     )
   }
@@ -385,12 +578,19 @@ const RoomPage: FC = () => {
   const otherPlayers = gameState?.players.filter(p => p.id !== myPlayer?.id) || []
 
   return (
-    <View className="min-h-screen bg-gradient-to-b from-green-600 to-green-700">
+    <View style={{ minHeight: '100vh', background: 'linear-gradient(to bottom, #16a34a, #15803d)' }}>
       {/* 顶部信息栏 */}
-      <View className="bg-green-800 p-4 flex items-center justify-between">
-        <View className="text-white">
-          <Text className="block text-sm">房间号: {roomId || '100001'}</Text>
-          <Text className="block text-xs opacity-75">
+      <View style={{ 
+        backgroundColor: '#166534', 
+        padding: '12px 16px', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'space-between' 
+      }}
+      >
+        <View>
+          <Text style={{ color: '#fff', fontSize: '14px' }}>房间号: {roomId || '100001'}</Text>
+          <Text style={{ color: '#fff', fontSize: '12px', opacity: 0.75 }}>
             {roomType === 'single' ? '单人对战' : '多人对战'}
           </Text>
         </View>
@@ -400,106 +600,88 @@ const RoomPage: FC = () => {
       </View>
 
       {loading && (
-        <View className="flex items-center justify-center h-64">
-          <Text className="text-white text-lg">加载中...</Text>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '200px' }}>
+          <Text style={{ color: '#fff', fontSize: '16px' }}>加载中...</Text>
         </View>
       )}
 
       {/* 游戏主界面 */}
       {!loading && gameState && (
-        <View className="flex flex-col h-full">
+        <View style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 56px)' }}>
           {/* 底牌区域 */}
-          {gameState.bottomCards.length > 0 && (
-            <View className="flex justify-center py-2">
-              <Text className="text-white text-sm mr-2">底牌:</Text>
-              {gameState.bottomCards.map(card => renderCard(card))}
-            </View>
-          )}
+          {renderBottomCards()}
 
-          {/* 对手区域 - 上方 */}
-          <View className="flex justify-center gap-8 py-4">
-            {otherPlayers.slice(0, 2).map(player => renderPlayerArea(player, 'top'))}
+          {/* 对手区域 */}
+          <View style={{ display: 'flex', justifyContent: 'center', gap: '32px', padding: '16px 0' }}>
+            {otherPlayers.map(player => renderPlayerArea(player))}
           </View>
 
-          {/* 中央牌桌区域 - 上家出的牌 */}
-          <View className="flex justify-center items-center min-h-32">
+          {/* 中央出牌区域 */}
+          <View style={{ 
+            flex: 1, 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            minHeight: '120px'
+          }}
+          >
             {gameState.lastPlay && gameState.lastPlay.cards.length > 0 && (
-              <View className="flex flex-col items-center">
-                <Text className="text-white text-xs mb-2 opacity-75">
+              <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: '12px', opacity: 0.75, marginBottom: '8px' }}>
                   {gameState.players.find(p => p.id === gameState.lastPlay?.playerId)?.nickname} 出牌:
                 </Text>
-                <View className="flex flex-wrap justify-center">
-                  {gameState.lastPlay.cards.map(card => renderCard(card))}
-                </View>
+                {renderPlayedCards(gameState.lastPlay.cards)}
               </View>
             )}
             
             {callingPhase && (
-              <View className="flex flex-col items-center">
-                <Text className="text-white text-lg mb-4">是否叫地主？</Text>
-                <View className="flex gap-4">
+              <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: '16px', marginBottom: '16px' }}>是否叫地主？</Text>
+                <View style={{ display: 'flex', gap: '16px' }}>
                   <Button 
-                    className="bg-amber-500 hover:bg-amber-600"
+                    style={{ backgroundColor: '#f59e0b' }}
                     onClick={() => handleCall(true)}
                   >
-                    <Text className="text-white">叫地主</Text>
+                    <Text style={{ color: '#fff' }}>叫地主</Text>
                   </Button>
-                  <Button 
-                    variant="outline"
-                    onClick={() => handleCall(false)}
-                  >
-                    <Text className="text-green-600">不叫</Text>
+                  <Button variant="outline" onClick={() => handleCall(false)}>
+                    <Text style={{ color: '#16a34a' }}>不叫</Text>
                   </Button>
                 </View>
               </View>
             )}
           </View>
 
-          {/* 自己的手牌区域 */}
-          <View className="flex-1" />
-
-          {/* 我的信息 */}
+          {/* 自己的信息 */}
           {myPlayer && (
-            <View className="flex justify-center py-2">
-              {renderPlayerArea(myPlayer, 'bottom')}
+            <View style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+              {renderPlayerArea(myPlayer)}
             </View>
           )}
 
           {/* 手牌区域 */}
-          <View className="bg-green-800 bg-opacity-50 p-4">
-            <ScrollView scrollX className="whitespace-nowrap">
-              <View className="flex justify-center">
-                {myPlayer?.cards.map(card => 
-                  renderCard(
-                    card, 
-                    selectedCards.some(c => c.suit === card.suit && c.rank === card.rank && c.value === card.value),
-                    () => toggleCardSelection(card)
-                  )
-                )}
-              </View>
-            </ScrollView>
-          </View>
+          {renderHandCards()}
 
           {/* 底部操作按钮 */}
-          <View className="bg-green-800 p-4">
+          <View style={{ backgroundColor: '#166534', padding: '12px 16px' }}>
             {gameState.status === 'playing' && isMyTurn() ? (
-              <View className="flex gap-2">
+              <View style={{ display: 'flex', gap: '8px' }}>
                 <Button 
-                  className="flex-1 bg-amber-500 hover:bg-amber-600"
+                  style={{ flex: 1, backgroundColor: '#f59e0b' }}
                   onClick={handlePlay}
                 >
-                  <Text className="text-white">出牌</Text>
+                  <Text style={{ color: '#fff' }}>出牌</Text>
                 </Button>
                 <Button 
-                  className="flex-1"
+                  style={{ flex: 1 }}
                   variant="outline"
                   onClick={handlePass}
                   disabled={!gameState.lastPlay || gameState.lastPlay.playerId === myPlayer?.id}
                 >
-                  <Text className="text-white">不出</Text>
+                  <Text style={{ color: '#fff' }}>不出</Text>
                 </Button>
                 <Button 
-                  className="flex-1"
+                  style={{ flex: 1 }}
                   variant="secondary"
                   onClick={() => setSelectedCards([])}
                 >
@@ -508,14 +690,14 @@ const RoomPage: FC = () => {
               </View>
             ) : gameState.status === 'waiting' ? (
               <Button 
-                className="w-full bg-amber-500 hover:bg-amber-600"
+                style={{ width: '100%', backgroundColor: '#f59e0b' }}
                 onClick={startGame}
               >
-                <Text className="text-white text-lg">开始游戏</Text>
+                <Text style={{ color: '#fff', fontSize: '16px' }}>开始游戏</Text>
               </Button>
             ) : (
-              <View className="text-center">
-                <Text className="text-white opacity-75">
+              <View style={{ textAlign: 'center' }}>
+                <Text style={{ color: '#fff', opacity: 0.75 }}>
                   {gameState.status === 'calling' ? '等待叫地主...' : '等待对手出牌...'}
                 </Text>
               </View>
@@ -526,13 +708,13 @@ const RoomPage: FC = () => {
 
       {/* 等待开始状态 */}
       {!loading && !gameState && (
-        <View className="flex flex-col items-center justify-center h-64">
-          <Text className="text-white text-lg mb-4">准备开始游戏...</Text>
+        <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '256px' }}>
+          <Text style={{ color: '#fff', fontSize: '16px', marginBottom: '16px' }}>准备开始游戏...</Text>
           <Button 
-            className="bg-amber-500 hover:bg-amber-600"
+            style={{ backgroundColor: '#f59e0b' }}
             onClick={startGame}
           >
-            <Text className="text-white">开始游戏</Text>
+            <Text style={{ color: '#fff' }}>开始游戏</Text>
           </Button>
         </View>
       )}
