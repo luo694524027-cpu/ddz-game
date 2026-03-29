@@ -1,4 +1,4 @@
-import { View, Text, Image } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import Taro, { useLoad } from '@tarojs/taro'
 import type { FC } from 'react'
 import { useState } from 'react'
@@ -80,11 +80,9 @@ const LoginPage: FC = () => {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <View className="flex justify-center mb-4">
-            <Image 
-              src="https://coze-coding-project.tos.coze.site/coze_storage_7622185992857911305/image/generate_image_651312ae-6d1c-4100-a568-fc6ccc33d03b.jpeg"
-              className="w-24 h-24 rounded-full shadow-lg"
-              mode="aspectFill"
-            />
+            <View className="w-24 h-24 rounded-full shadow-lg bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center">
+              <Text className="text-4xl">🃏</Text>
+            </View>
           </View>
           <CardTitle className="text-2xl text-green-600">趣味斗地主</CardTitle>
           <CardDescription>欢乐对战，趣味无穷</CardDescription>
