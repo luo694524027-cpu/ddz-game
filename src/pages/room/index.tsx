@@ -59,6 +59,12 @@ const RoomPage: FC = () => {
 
   // 开始游戏
   const startGame = async () => {
+    if (!roomId) {
+      console.error('roomId不存在')
+      Taro.showToast({ title: '房间ID不存在', icon: 'error' })
+      return
+    }
+    
     setLoading(true)
     try {
       const res = await Network.request({
@@ -68,9 +74,16 @@ const RoomPage: FC = () => {
       
       console.log('开始游戏响应:', res.data)
       
-      if (res.data?.code === 200 && res.data?.data) {
+      // 游戏API直接返回游戏状态对象
+      if (res.data?.roomId) {
+        setGameState(res.data)
+        setCallingPhase(res.data.status === 'calling')
+        Taro.showToast({ title: '游戏开始', icon: 'success' })
+      } else if (res.data?.code === 200 && res.data?.data) {
         setGameState(res.data.data)
         setCallingPhase(res.data.data.status === 'calling')
+      } else {
+        throw new Error(res.data?.message || '开始游戏失败')
       }
     } catch (error) {
       console.error('开始游戏失败:', error)
@@ -111,17 +124,26 @@ const RoomPage: FC = () => {
       
       console.log('叫地主响应:', res.data)
       
-      if (res.data?.code === 200 && res.data?.data) {
-        setGameState(res.data.data)
+      // 游戏API直接返回游戏状态
+      if (res.data?.roomId) {
+        setGameState(res.data)
         
         if (call) {
           setCallingPhase(false)
-          // 我叫了地主，轮到我出牌
           if (isMyTurn()) {
             Taro.showToast({ title: '你是地主，请出牌', icon: 'none' })
           }
         } else {
-          // 我不叫，让AI决定
+          handleAICall()
+        }
+      } else if (res.data?.code === 200 && res.data?.data) {
+        setGameState(res.data.data)
+        if (call) {
+          setCallingPhase(false)
+          if (isMyTurn()) {
+            Taro.showToast({ title: '你是地主，请出牌', icon: 'none' })
+          }
+        } else {
           handleAICall()
         }
       }
@@ -140,11 +162,16 @@ const RoomPage: FC = () => {
       
       console.log('AI叫地主响应:', res.data)
       
-      if (res.data?.code === 200 && res.data?.data) {
+      // 处理AI叫地主返回
+      if (res.data?.gameState) {
+        setGameState(res.data.gameState)
+        setCallingPhase(false)
+        if (isMyTurn()) {
+          Taro.showToast({ title: '请出牌', icon: 'none' })
+        }
+      } else if (res.data?.code === 200 && res.data?.data?.gameState) {
         setGameState(res.data.data.gameState)
         setCallingPhase(false)
-        
-        // 检查是否轮到我出牌
         if (isMyTurn()) {
           Taro.showToast({ title: '请出牌', icon: 'none' })
         }
@@ -186,17 +213,20 @@ const RoomPage: FC = () => {
       
       console.log('出牌响应:', res.data)
       
-      if (res.data?.code === 200) {
-        setGameState(res.data.data.gameState)
+      // 处理返回格式：{success: true, gameState: {...}} 或 {winner: ..., gameState: {...}}
+      if (res.data?.gameState) {
+        setGameState(res.data.gameState)
         setSelectedCards([])
         
-        // 检查是否获胜
-        if (res.data.data.winner) {
-          handleGameEnd(res.data.data.winner)
+        if (res.data.winner) {
+          handleGameEnd(res.data.winner)
         } else {
-          // 轮到AI出牌
           setTimeout(() => handleAIPlay(), 1000)
         }
+      } else if (res.data?.success) {
+        setGameState(res.data.gameState)
+        setSelectedCards([])
+        setTimeout(() => handleAIPlay(), 1000)
       } else {
         Taro.showToast({ title: res.data?.message || '出牌失败', icon: 'none' })
       }
@@ -222,11 +252,9 @@ const RoomPage: FC = () => {
       
       console.log('过牌响应:', res.data)
       
-      if (res.data?.code === 200) {
-        setGameState(res.data.data.gameState)
+      if (res.data?.success || res.data?.gameState) {
+        setGameState(res.data.gameState)
         setSelectedCards([])
-        
-        // 轮到AI出牌
         setTimeout(() => handleAIPlay(), 1000)
       } else {
         Taro.showToast({ title: res.data?.message || '过牌失败', icon: 'none' })
@@ -241,7 +269,6 @@ const RoomPage: FC = () => {
   const handleAIPlay = async () => {
     if (!gameState) return
     
-    // 检查当前是否轮到AI
     const currentPlayer = gameState.players[gameState.currentPlayerIndex]
     if (!currentPlayer?.isAI) return
     
@@ -253,14 +280,12 @@ const RoomPage: FC = () => {
       
       console.log('AI出牌响应:', res.data)
       
-      if (res.data?.code === 200) {
-        setGameState(res.data.data.gameState)
+      if (res.data?.gameState) {
+        setGameState(res.data.gameState)
         
-        // 检查是否获胜
-        if (res.data.data.winner) {
-          handleGameEnd(res.data.data.winner)
-        } else if (res.data.data.action === 'play') {
-          // AI出牌后，继续检查下一个是否是AI
+        if (res.data.winner) {
+          handleGameEnd(res.data.winner)
+        } else if (res.data.action === 'play') {
           setTimeout(() => {
             const nextPlayer = gameState.players[(gameState.currentPlayerIndex + 1) % 3]
             if (nextPlayer?.isAI) {
