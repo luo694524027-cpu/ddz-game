@@ -146,6 +146,15 @@ export default [
     },
   },
   {
+    files: ['src/**/*.ts', 'src/**/*.tsx'],
+    languageOptions: {
+      globals: {
+        defineAppConfig: 'readonly',
+        definePageConfig: 'readonly',
+      },
+    },
+  },
+  {
     files: ['src/**/*.{js,jsx,ts,tsx}'],
     ignores: ['src/network.ts'],
     rules: {
