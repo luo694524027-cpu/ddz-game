@@ -1,7 +1,7 @@
 import { View, Text } from '@tarojs/components'
 import Taro, { useLoad, useRouter, useDidShow } from '@tarojs/taro'
 import type { FC } from 'react'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Network } from '@/network'
@@ -35,6 +35,8 @@ type GameState = {
   currentPlayerIndex: number
   lastPlay: { cards: Card[], playerId: number, type: string } | null
   winner: number | null
+  turnStartTime?: number
+  turnTimeout?: number
 }
 
 // 花色符号
@@ -63,6 +65,7 @@ const RoomPage: FC = () => {
   const [selectedCards, setSelectedCards] = useState<Card[]>([])
   const [loading, setLoading] = useState(false)
   const [callingPhase, setCallingPhase] = useState(false)
+  const [countdown, setCountdown] = useState(30) // 倒计时秒数
 
   useLoad(() => {
     console.log('Room page loaded, roomId:', roomId, 'roomType:', roomType)
@@ -73,6 +76,34 @@ const RoomPage: FC = () => {
       startGame()
     }
   })
+
+  // 倒计时逻辑
+  useEffect(() => {
+    if (!gameState || gameState.status !== 'playing') return
+    
+    const timer = setInterval(() => {
+      if (gameState.turnStartTime && gameState.turnTimeout) {
+        const elapsed = Math.floor((Date.now() - gameState.turnStartTime) / 1000)
+        const remaining = Math.max(0, gameState.turnTimeout - elapsed)
+        setCountdown(remaining)
+        
+        // 倒计时结束，自动过牌
+        if (remaining === 0 && isMyTurn()) {
+          handleAutoPlay()
+        }
+      }
+    }, 1000)
+    
+    return () => clearInterval(timer)
+  }, [gameState?.turnStartTime, gameState?.currentPlayerIndex])
+
+  // 自动出牌/过牌
+  const handleAutoPlay = async () => {
+    if (!gameState || !isMyTurn()) return
+    
+    Taro.showToast({ title: '操作超时，自动过牌', icon: 'none' })
+    await handlePass()
+  }
 
   // 开始游戏
   const startGame = async () => {
@@ -617,14 +648,36 @@ const RoomPage: FC = () => {
           </View>
 
           {/* 中央出牌区域 */}
-          <View style={{ 
-            flex: 1, 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center',
-            minHeight: '120px'
-          }}
+          <View
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '120px'
+            }}
           >
+            {/* 倒计时显示 */}
+            {gameState.status === 'playing' && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: '16px',
+                  right: '16px',
+                  backgroundColor: countdown <= 10 ? '#ef4444' : '#fbbf24',
+                  borderRadius: '20px',
+                  padding: '8px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <Text style={{ color: '#fff', fontSize: '16px', fontWeight: 'bold' }}>
+                  ⏱ {countdown}s
+                </Text>
+              </View>
+            )}
+            
             {gameState.lastPlay && gameState.lastPlay.cards.length > 0 && (
               <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <Text style={{ color: '#fff', fontSize: '12px', opacity: 0.75, marginBottom: '8px' }}>

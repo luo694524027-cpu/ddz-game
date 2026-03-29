@@ -34,6 +34,8 @@ export type GameState = {
   lastPlay: { cards: Card[], playerId: number, type: CardType } | null;
   winner: number | null;
   passCount: number;               // 连续过牌次数
+  turnStartTime: number;           // 回合开始时间戳（毫秒）
+  turnTimeout: number;             // 回合超时时间（秒）
 };
 
 export type PlayerState = {

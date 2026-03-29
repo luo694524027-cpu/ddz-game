@@ -95,7 +95,9 @@ export class GameController {
       currentPlayerIndex: 0,
       lastPlay: null,
       winner: null,
-      passCount: 0
+      passCount: 0,
+      turnStartTime: Date.now(),
+      turnTimeout: 30  // 30秒超时
     };
 
     // 保存到内存
@@ -142,9 +144,11 @@ export class GameController {
       
       gameState.status = 'playing';
       gameState.currentPlayerIndex = playerIndex;
+      this.resetTurnTimer(gameState);
     } else {
       // 不叫，轮到下一个玩家
       gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % 3;
+      this.resetTurnTimer(gameState);
       
       // 如果转了一圈没人叫，随机指定第一个玩家为地主
       if (gameState.currentPlayerIndex === 0 && gameState.landlordId === null) {
@@ -153,6 +157,7 @@ export class GameController {
         gameState.players[0].cards.push(...gameState.bottomCards);
         gameState.players[0].cards = this.gameService.sortCards(gameState.players[0].cards);
         gameState.status = 'playing';
+        this.resetTurnTimer(gameState);
       }
     }
 
@@ -185,6 +190,7 @@ export class GameController {
           );
           gameState.status = 'playing';
           gameState.currentPlayerIndex = playerIndex;
+          this.resetTurnTimer(gameState);
           break;
         }
       }
@@ -198,6 +204,7 @@ export class GameController {
       gameState.players[0].cards = this.gameService.sortCards(gameState.players[0].cards);
       gameState.status = 'playing';
       gameState.currentPlayerIndex = 0;
+      this.resetTurnTimer(gameState);
     }
 
     return {
@@ -282,6 +289,7 @@ export class GameController {
 
     // 下一个玩家
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % 3;
+    this.resetTurnTimer(gameState);
 
     return {
       success: true,
@@ -323,6 +331,7 @@ export class GameController {
 
     // 下一个玩家
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % 3;
+    this.resetTurnTimer(gameState);
 
     return {
       success: true,
@@ -359,6 +368,7 @@ export class GameController {
         gameState.passCount = 0;
       }
       gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % 3;
+      this.resetTurnTimer(gameState);
       
       return {
         action: 'pass',
@@ -397,6 +407,7 @@ export class GameController {
     }
 
     gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % 3;
+    this.resetTurnTimer(gameState);
 
     return {
       action: 'play',
@@ -439,7 +450,14 @@ export class GameController {
       landlordId: gameState.landlordId,
       currentPlayerIndex: gameState.currentPlayerIndex,
       lastPlay: gameState.lastPlay,
-      winner: gameState.winner
+      winner: gameState.winner,
+      turnStartTime: gameState.turnStartTime,
+      turnTimeout: gameState.turnTimeout
     };
+  }
+
+  // 重置回合倒计时
+  private resetTurnTimer(gameState: GameState) {
+    gameState.turnStartTime = Date.now();
   }
 }
