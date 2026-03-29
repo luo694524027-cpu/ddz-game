@@ -66,7 +66,7 @@ if (!fs.existsSync(gameJsonPath)) {
 }
 
 // 删除不允许上传的文件
-const filesToDelete = ['app-origin.wxss']
+const filesToDelete = ['app-origin.wxss', 'app.wxss']
 filesToDelete.forEach(file => {
   const filePath = path.join(PROJECT_PATH, file)
   if (fs.existsSync(filePath)) {
@@ -83,34 +83,34 @@ const project = new ci.Project({
   type: 'miniProgram', // 指定为小程序，而非小游戏
   projectPath: PROJECT_PATH,
   privateKeyPath: PRIVATE_KEY_PATH,
-  ignores: ['node_modules/**/*'],
+  ignores: ['node_modules/**/*', 'base.wxml', 'comp.wxml', 'comp.js', 'comp.json', 'utils.wxs'],
 })
 
 console.log('✅ 项目实例创建成功')
 
 // 上传代码
-ci.upload({
-  project,
-  version,
-  desc,
-  setting: {
-    es6: false, // 关闭 ES6 转 ES5
-    es7: false, // 关闭 ES7 转 ES5
-    minify: false, // 关闭代码压缩
-    codeProtect: false, // 关闭代码保护
-    minifyWxml: false, // 关闭 WXML 压缩
-    minifyWxss: false, // 关闭 WXSS 压缩
-    minifyJs: false, // 关闭 JS 压缩
-    autoPrefixWxss: false, // 关闭自动前缀
-  },
-  onProgressUpdate: (progress) => {
-    if (progress._status === 'done' || progress._status === 'fail') {
-      console.log(`进度: ${progress.message || progress._status}`)
-    }
-  },
-  robot: 1, // 使用机器人1号
+// 使用 CLI 命令上传，避免 Node.js API 的问题
+const { spawn } = require('child_process')
+
+console.log('开始上传代码...')
+
+const uploadProcess = spawn('npx', [
+  'miniprogram-ci',
+  'upload',
+  '--pp', PROJECT_PATH,
+  '--appid', APPID,
+  '--pkp', PRIVATE_KEY_PATH,
+  '-r', '1',
+  '--uv', version,
+  '-d', desc
+], {
+  cwd: PROJECT_PATH,
+  stdio: 'inherit',
+  shell: true
 })
-  .then((res) => {
+
+uploadProcess.on('close', (code) => {
+  if (code === 0) {
     console.log('\n' + '='.repeat(50))
     console.log('✅ 上传成功！')
     console.log('='.repeat(50))
@@ -120,27 +120,17 @@ ci.upload({
     console.log('https://mp.weixin.qq.com')
     console.log('路径：管理 → 版本管理 → 开发版本')
     console.log('='.repeat(50))
-    process.exit(0)
-  })
-  .catch((error) => {
+  } else {
     console.error('\n' + '='.repeat(50))
     console.error('❌ 上传失败')
     console.error('='.repeat(50))
-    console.error('错误信息:', error.message)
-    
-    if (error.message.includes('ip not in whitelist')) {
-      console.error('\n⚠️  IP白名单问题：')
-      console.error('请在微信公众平台添加当前服务器IP到白名单：')
-      console.error('开发 → 开发管理 → 开发设置 → 小程序代码上传 → IP白名单')
-      console.error('当前服务器IP:', require('child_process').execSync('curl -s ifconfig.me').toString().trim())
-    } else if (error.message.includes('invalid appid')) {
-      console.error('\n⚠️  AppID问题：')
-      console.error('请检查 .env.local 中的 TARO_APP_WEAPP_APPID 是否正确')
-    } else if (error.message.includes('privateKey')) {
-      console.error('\n⚠️  密钥问题：')
-      console.error('请检查密钥文件是否正确配置')
-    }
-    
+    console.error('退出码:', code)
     console.error('='.repeat(50))
-    process.exit(1)
-  })
+  }
+  process.exit(code)
+})
+
+uploadProcess.on('error', (error) => {
+  console.error('上传进程错误:', error)
+  process.exit(1)
+})
