@@ -66,9 +66,12 @@ const RoomPage: FC = () => {
   const [loading, setLoading] = useState(false)
   const [callingPhase, setCallingPhase] = useState(false)
   const [countdown, setCountdown] = useState(30) // 倒计时秒数
+  const [isLandscape, setIsLandscape] = useState(false) // 横屏状态
 
   useLoad(() => {
     console.log('Room page loaded, roomId:', roomId, 'roomType:', roomType)
+    // 检测屏幕方向
+    checkScreenOrientation()
   })
 
   useDidShow(() => {
@@ -76,6 +79,27 @@ const RoomPage: FC = () => {
       startGame()
     }
   })
+
+  // 检测屏幕方向
+  const checkScreenOrientation = () => {
+    const info = Taro.getSystemInfoSync()
+    const landscape = info.screenWidth > info.screenHeight
+    setIsLandscape(landscape)
+    console.log('屏幕方向:', landscape ? '横屏' : '竖屏', '宽度:', info.screenWidth, '高度:', info.screenHeight)
+  }
+
+  // 监听屏幕旋转
+  useEffect(() => {
+    const onWindowResize = () => {
+      checkScreenOrientation()
+    }
+    
+    // 监听窗口大小变化
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', onWindowResize)
+      return () => window.removeEventListener('resize', onWindowResize)
+    }
+  }, [])
 
   // 倒计时逻辑
   useEffect(() => {
@@ -648,8 +672,9 @@ const RoomPage: FC = () => {
       )}
 
       {/* 游戏主界面 */}
-      {!loading && gameState && (
+      {!loading && gameState && !isLandscape && (
         <View style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 56px)' }}>
+          {/* 竖屏布局 */}
           {/* 底牌区域 */}
           {renderBottomCards()}
 
@@ -766,6 +791,169 @@ const RoomPage: FC = () => {
                 </Text>
               </View>
             )}
+          </View>
+        </View>
+      )}
+
+      {/* 横屏布局 */}
+      {!loading && gameState && isLandscape && (
+        <View style={{ display: 'flex', flexDirection: 'row', height: 'calc(100vh - 56px)' }}>
+          {/* 左侧对手 */}
+          <View style={{ 
+            width: '120px', 
+            display: 'flex', 
+            flexDirection: 'column', 
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px 8px'
+          }}
+          >
+            {otherPlayers[0] && renderPlayerArea(otherPlayers[0])}
+          </View>
+
+          {/* 中央区域 */}
+          <View style={{ 
+            flex: 1, 
+            display: 'flex', 
+            flexDirection: 'column',
+            position: 'relative'
+          }}
+          >
+            {/* 顶部信息栏 */}
+            <View style={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              alignItems: 'center',
+              padding: '8px 16px'
+            }}
+            >
+              {/* 底牌 */}
+              <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {renderBottomCards()}
+              </View>
+              
+              {/* 倒计时 */}
+              {gameState.status === 'playing' && (
+                <View
+                  style={{
+                    backgroundColor: countdown <= 10 ? '#ef4444' : '#fbbf24',
+                    borderRadius: '20px',
+                    padding: '6px 12px'
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontSize: '14px', fontWeight: 'bold' }}>
+                    ⏱ {countdown}s
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* 右侧对手（显示在中央右上角） */}
+            {otherPlayers[1] && (
+              <View style={{ 
+                position: 'absolute', 
+                top: '60px', 
+                right: '20px',
+                zIndex: 10
+              }}
+              >
+                {renderPlayerArea(otherPlayers[1])}
+              </View>
+            )}
+
+            {/* 中央出牌区域 */}
+            <View
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              {gameState.lastPlay && gameState.lastPlay.cards.length > 0 && (
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <Text style={{ color: '#fff', fontSize: '12px', opacity: 0.75, marginBottom: '8px' }}>
+                    {gameState.players.find(p => p.id === gameState.lastPlay?.playerId)?.nickname} 出牌:
+                  </Text>
+                  {renderPlayedCards(gameState.lastPlay.cards)}
+                </View>
+              )}
+              
+              {callingPhase && (
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <Text style={{ color: '#fff', fontSize: '16px', marginBottom: '16px' }}>是否叫地主？</Text>
+                  <View style={{ display: 'flex', gap: '16px' }}>
+                    <Button 
+                      style={{ backgroundColor: '#f59e0b' }}
+                      onClick={() => handleCall(true)}
+                    >
+                      <Text style={{ color: '#fff' }}>叫地主</Text>
+                    </Button>
+                    <Button variant="outline" onClick={() => handleCall(false)}>
+                      <Text style={{ color: '#16a34a' }}>不叫</Text>
+                    </Button>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* 自己的信息 */}
+            {myPlayer && (
+              <View style={{ 
+                position: 'absolute', 
+                bottom: '140px',
+                left: '50%',
+                transform: 'translateX(-50%)'
+              }}
+              >
+                {renderPlayerArea(myPlayer)}
+              </View>
+            )}
+
+            {/* 手牌区域 */}
+            {renderHandCards()}
+
+            {/* 底部操作按钮 */}
+            <View style={{ backgroundColor: '#166534', padding: '8px 16px' }}>
+              {gameState.status === 'playing' && isMyTurn() ? (
+                <View style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                  <Button 
+                    style={{ backgroundColor: '#f59e0b', minWidth: '80px' }}
+                    onClick={handlePlay}
+                  >
+                    <Text style={{ color: '#fff' }}>出牌</Text>
+                  </Button>
+                  <Button 
+                    style={{ minWidth: '80px' }}
+                    variant="outline"
+                    onClick={handlePass}
+                    disabled={!gameState.lastPlay || gameState.lastPlay.playerId === myPlayer?.id}
+                  >
+                    <Text style={{ color: '#fff' }}>不出</Text>
+                  </Button>
+                  <Button 
+                    style={{ minWidth: '80px' }}
+                    variant="secondary"
+                    onClick={() => setSelectedCards([])}
+                  >
+                    <Text>重选</Text>
+                  </Button>
+                </View>
+              ) : gameState.status === 'waiting' ? (
+                <Button 
+                  style={{ width: '100%', backgroundColor: '#f59e0b' }}
+                  onClick={startGame}
+                >
+                  <Text style={{ color: '#fff', fontSize: '14px' }}>开始游戏</Text>
+                </Button>
+              ) : (
+                <View style={{ textAlign: 'center' }}>
+                  <Text style={{ color: '#fff', opacity: 0.75, fontSize: '12px' }}>
+                    {gameState.status === 'calling' ? '等待叫地主...' : '等待对手出牌...'}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
         </View>
       )}
