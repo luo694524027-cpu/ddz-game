@@ -10,19 +10,33 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Network } from '@/network'
 
+type GameMode = 'beans' | 'points'
+
 interface Room {
   id: number
   room_number: string
   creator_id: number
-  status: 'waiting' | 'playing'
+  status: 'waiting' | 'playing' | 'finished'
   base_beans: number
+  base_points: number
   current_players: number
   max_players: number
+  game_mode: GameMode
+}
+
+interface UserInfo {
+  id: number
+  nickname: string
+  beans: number
+  points: number
+  avatar?: string
 }
 
 const LobbyPage: FC = () => {
   const [rooms, setRooms] = useState<Room[]>([])
   const [loading, setLoading] = useState(false)
+  const [gameMode, setGameMode] = useState<GameMode>('beans')
+  const [showModeSelector, setShowModeSelector] = useState(false)
 
   useLoad(() => {
     console.log('Lobby page loaded.')
@@ -32,23 +46,22 @@ const LobbyPage: FC = () => {
     fetchRooms()
   })
 
-  const fetchRooms = async () => {
+  const fetchRooms = async (mode?: GameMode) => {
     setLoading(true)
     try {
-      // 调用后端接口获取房间列表
-      const res = await Network.request({ url: '/api/rooms' })
+      const res = await Network.request({ 
+        url: '/api/rooms',
+        data: mode ? { gameMode: mode } : {}
+      })
       console.log('房间列表响应:', res.data)
       
       if (res.data?.code === 200 && res.data?.data) {
         setRooms(res.data.data)
       } else {
-        // 如果接口失败，使用模拟数据
-        console.log('使用模拟数据')
         setRooms(getMockRooms())
       }
     } catch (error) {
       console.error('获取房间列表失败:', error)
-      // 接口失败时使用模拟数据
       setRooms(getMockRooms())
     } finally {
       setLoading(false)
@@ -62,30 +75,38 @@ const LobbyPage: FC = () => {
       creator_id: 1,
       status: 'waiting',
       base_beans: 100,
+      base_points: 0,
       current_players: 2,
-      max_players: 3
+      max_players: 3,
+      game_mode: 'beans'
     },
     {
       id: 2,
       room_number: '100002',
       creator_id: 2,
       status: 'waiting',
-      base_beans: 200,
+      base_beans: 0,
+      base_points: 200,
       current_players: 1,
-      max_players: 3
+      max_players: 3,
+      game_mode: 'points'
     }
   ]
 
-  const handleCreateRoom = async () => {
+  const handleCreateRoom = async (mode: GameMode) => {
     try {
       const userInfo = Taro.getStorageSync('userInfo')
       const userId = userInfo?.id || 1
+      const stake = mode === 'beans' ? 100 : 50 // 欢乐豆底注100，积分底注50
       
-      // 调用后端接口创建房间
       const res = await Network.request({
         url: '/api/rooms',
         method: 'POST',
-        data: { creatorId: userId, baseBeans: 100 }
+        data: { 
+          creatorId: userId, 
+          baseStake: stake,
+          gameMode: mode 
+        }
       })
       
       console.log('创建房间响应:', res.data)
@@ -96,39 +117,57 @@ const LobbyPage: FC = () => {
           title: '创建成功',
           icon: 'success'
         })
-        // 跳转到游戏房间
         setTimeout(() => {
           Taro.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
         }, 500)
       } else {
-        // 接口失败，使用模拟跳转
-        Taro.navigateTo({ url: '/pages/room/index?roomId=1' })
+        throw new Error(res.data?.message || '创建失败')
       }
     } catch (error) {
       console.error('创建房间失败:', error)
-      // 接口失败，使用模拟跳转
-      Taro.navigateTo({ url: '/pages/room/index?roomId=1' })
+      Taro.showToast({
+        title: error.message || '创建失败',
+        icon: 'error'
+      })
     }
   }
 
-  const handleJoinRoom = (roomId: number, status: string) => {
-    if (status === 'playing') {
+  const handleJoinRoom = async (room: Room) => {
+    if (room.status !== 'waiting') {
       Taro.showToast({
         title: '游戏进行中，无法加入',
         icon: 'none'
       })
       return
     }
+
+    const userInfo = getUserInfo()
+    const requiredAmount = room.game_mode === 'beans' ? room.base_beans : room.base_points
+    const userBalance = room.game_mode === 'beans' ? userInfo.beans : userInfo.points
+
+    if (userBalance < requiredAmount) {
+      Taro.showToast({
+        title: `${room.game_mode === 'beans' ? '欢乐豆' : '积分'}不足`,
+        icon: 'none'
+      })
+      return
+    }
     
-    Taro.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+    Taro.navigateTo({ url: `/pages/room/index?roomId=${room.id}` })
   }
 
-  const getUserInfo = () => {
+  const getUserInfo = (): UserInfo => {
     const userInfo = Taro.getStorageSync('userInfo')
-    return userInfo || { nickname: '游客', beans: 0 }
+    return userInfo || { nickname: '游客', beans: 0, points: 0 }
   }
 
   const userInfo = getUserInfo()
+
+  const handleModeChange = (mode: GameMode) => {
+    setGameMode(mode)
+    setShowModeSelector(false)
+    fetchRooms(mode)
+  }
 
   return (
     <View className="min-h-screen bg-gray-50">
@@ -143,7 +182,9 @@ const LobbyPage: FC = () => {
               <Text className="block text-lg font-semibold text-gray-800">{userInfo.nickname}</Text>
               <View className="flex items-center mt-1">
                 <Text className="text-amber-500 mr-1">💰</Text>
-                <Text className="text-sm text-amber-600">{userInfo.beans} 欢乐豆</Text>
+                <Text className="text-sm text-amber-600 mr-3">{userInfo.beans || 0} 豆</Text>
+                <Text className="text-blue-500 mr-1">⭐</Text>
+                <Text className="text-sm text-blue-600">{userInfo.points || 0} 积分</Text>
               </View>
             </View>
           </View>
@@ -151,22 +192,48 @@ const LobbyPage: FC = () => {
         </View>
       </View>
 
-      {/* 快速开始 */}
+      {/* 游戏模式选择 */}
       <View className="bg-white p-4 mb-2">
+        <View className="flex items-center justify-between mb-3">
+          <Text className="text-gray-600">游戏模式</Text>
+          <View 
+            className="flex items-center bg-gray-100 rounded-full p-1"
+            onClick={() => setShowModeSelector(!showModeSelector)}
+          >
+            <View 
+              className={`px-4 py-1 rounded-full ${gameMode === 'beans' ? 'bg-amber-500' : ''}`}
+              onClick={() => handleModeChange('beans')}
+            >
+              <Text className={gameMode === 'beans' ? 'text-white' : 'text-gray-600'}>欢乐豆</Text>
+            </View>
+            <View 
+              className={`px-4 py-1 rounded-full ${gameMode === 'points' ? 'bg-blue-500' : ''}`}
+              onClick={() => handleModeChange('points')}
+            >
+              <Text className={gameMode === 'points' ? 'text-white' : 'text-gray-600'}>积分</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* 快速开始按钮 */}
         <Button
-          className="w-full bg-green-600 hover:bg-green-700"
+          className={`w-full ${gameMode === 'beans' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-500 hover:bg-blue-600'}`}
           size="lg"
-          onClick={handleCreateRoom}
+          onClick={() => handleCreateRoom(gameMode)}
         >
-          <Text className="text-white text-lg">快速开始</Text>
+          <Text className="text-white text-lg">
+            {gameMode === 'beans' ? '🎮 欢乐豆模式' : '⭐ 积分模式'} - 快速开始
+          </Text>
         </Button>
       </View>
 
       {/* 房间列表 */}
       <View className="p-4">
         <View className="flex items-center justify-between mb-4">
-          <Text className="text-xl font-semibold text-gray-800">房间列表</Text>
-          <Button size="sm" variant="ghost" onClick={fetchRooms}>
+          <Text className="text-xl font-semibold text-gray-800">
+            {gameMode === 'beans' ? '欢乐豆房间' : '积分房间'}
+          </Text>
+          <Button size="sm" variant="ghost" onClick={() => fetchRooms(gameMode)}>
             刷新
           </Button>
         </View>
@@ -181,8 +248,8 @@ const LobbyPage: FC = () => {
           </View>
         ) : (
           <View className="space-y-3">
-            {rooms.map((room) => (
-              <Card key={room.id} className="cursor-pointer" onClick={() => handleJoinRoom(room.id, room.status)}>
+            {rooms.filter(r => r.game_mode === gameMode).map((room) => (
+              <Card key={room.id} className="cursor-pointer" onClick={() => handleJoinRoom(room)}>
                 <CardContent className="p-4">
                   <View className="flex items-center justify-between">
                     <View>
@@ -190,21 +257,29 @@ const LobbyPage: FC = () => {
                         <Text className="text-lg font-semibold text-gray-800 mr-2">
                           房间 {room.room_number}
                         </Text>
-                        <Badge variant={room.status === 'waiting' ? 'default' : 'secondary'}>
-                          {room.status === 'waiting' ? '等待中' : '游戏中'}
+                        <Badge variant={room.game_mode === 'beans' ? 'default' : 'secondary'}>
+                          {room.game_mode === 'beans' ? '欢乐豆' : '积分'}
+                        </Badge>
+                        <Badge 
+                          className="ml-2"
+                          variant={room.status === 'waiting' ? 'default' : 'secondary'}
+                        >
+                          {room.status === 'waiting' ? '等待中' : room.status === 'playing' ? '游戏中' : '已结束'}
                         </Badge>
                       </View>
                       <View className="flex items-center text-sm text-gray-600">
-                        <Text className="mr-4">底注: {room.base_beans} 豆</Text>
+                        <Text className="mr-4">
+                          底注: {room.game_mode === 'beans' ? room.base_beans + ' 豆' : room.base_points + ' 积分'}
+                        </Text>
                         <Text>人数: {room.current_players}/{room.max_players}</Text>
                       </View>
                     </View>
                     <Button
                       size="sm"
-                      disabled={room.status === 'playing'}
+                      disabled={room.status !== 'waiting'}
                       onClick={(e) => {
                         e.stopPropagation()
-                        handleJoinRoom(room.id, room.status)
+                        handleJoinRoom(room)
                       }}
                     >
                       加入

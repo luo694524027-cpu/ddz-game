@@ -1,14 +1,14 @@
-import { Controller, Get, Post, Body, Param, HttpException, HttpStatus } from '@nestjs/common';
-import { RoomService } from './room.service';
+import { Controller, Get, Post, Body, Param, Query, HttpException, HttpStatus } from '@nestjs/common';
+import { RoomService, GameMode } from './room.service';
 
 @Controller('rooms')
 export class RoomController {
   constructor(private readonly roomService: RoomService) {}
 
   @Get()
-  async getRooms() {
+  async getRooms(@Query('gameMode') gameMode?: GameMode) {
     try {
-      const rooms = await this.roomService.getRooms();
+      const rooms = await this.roomService.getRooms(gameMode);
       return {
         code: 200,
         message: '获取房间列表成功',
@@ -24,9 +24,13 @@ export class RoomController {
   }
 
   @Post()
-  async createRoom(@Body() body: { creatorId: number; baseBeans?: number }) {
+  async createRoom(@Body() body: { creatorId: number; baseStake?: number; gameMode?: GameMode }) {
     try {
-      const room = await this.roomService.createRoom(body.creatorId, body.baseBeans || 100);
+      const room = await this.roomService.createRoom(
+        body.creatorId, 
+        body.baseStake || 100,
+        body.gameMode || 'beans'
+      );
       return {
         code: 200,
         message: '创建房间成功',
@@ -71,6 +75,24 @@ export class RoomController {
       console.error('离开房间失败:', error);
       throw new HttpException(
         error.message || '离开房间失败',
+        error.status || HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
+  @Post(':id/settle')
+  async settleGame(@Param('id') roomId: string, @Body() body: { winnerId: number }) {
+    try {
+      const result = await this.roomService.settleGame(parseInt(roomId), body.winnerId);
+      return {
+        code: 200,
+        message: '游戏结算成功',
+        data: result
+      };
+    } catch (error) {
+      console.error('游戏结算失败:', error);
+      throw new HttpException(
+        error.message || '游戏结算失败',
         error.status || HttpStatus.INTERNAL_SERVER_ERROR
       );
     }
