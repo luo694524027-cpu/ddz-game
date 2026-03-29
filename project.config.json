@@ -1,5 +1,5 @@
 {
-  "miniprogramRoot": "./dist",
+  "miniprogramRoot": "./dist-weapp",
   "projectname": "趣味斗地主",
   "description": "趣味斗地主 - 欢乐对战，趣味无穷",
   "appid": "wx41bb89ff2ebbd708",
@@ -9,7 +9,7 @@
     "enhance": false,
     "compileHotReLoad": false,
     "postcss": false,
-    "minified": false
+    "minified": true
   },
   "compileType": "miniprogram"
 }
